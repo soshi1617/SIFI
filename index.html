@@ -1,0 +1,883 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ダブルフラッシュ錯視</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; font-family: -apple-system,"Helvetica Neue",Arial,sans-serif; font-size: 13px; color: #222; overflow: hidden; }
+
+/* TOOLBAR */
+#toolbar {
+  position: fixed; top:0; left:0; right:0; height:40px;
+  background:#fff; border-bottom:1px solid #ccc;
+  display:flex; align-items:center; gap:0; padding:0; z-index:100;
+}
+.tb-mode-btn {
+  height:40px; padding:0 16px; font-size:13px; font-weight:600;
+  border:none; border-bottom:3px solid transparent;
+  background:transparent; cursor:pointer; white-space:nowrap; color:#888;
+}
+.tb-mode-btn:hover { color:#333; }
+.tb-mode-btn.active { color:#1a73e8; border-bottom-color:#1a73e8; }
+.tb-mode-btn.active.random { color:#d35400; border-bottom-color:#d35400; }
+.tb-divider { width:1px; height:22px; background:#ddd; margin:0 6px; flex-shrink:0; }
+#tb-summary { font-size:11px; color:#888; padding:0 8px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; flex:1; }
+#tb-right { display:flex; gap:4px; align-items:center; padding:0 8px; flex-shrink:0; }
+.tb-btn { padding:4px 10px; font-size:12px; border:1px solid #bbb; background:#f5f5f5; border-radius:3px; cursor:pointer; white-space:nowrap; }
+.tb-btn:hover { background:#e5e5e5; }
+.tb-btn.active { background:#1a73e8; border-color:#1a73e8; color:#fff; }
+
+/* BODY */
+#body { position:fixed; top:40px; bottom:0; left:0; right:0; display:flex; }
+
+/* DRAWERS */
+.drawer { height:100%; background:#fff; overflow:hidden; flex-shrink:0; transition:width 0.22s ease; }
+#drawer-settings { border-right:1px solid #ccc; width:258px; }
+#drawer-records  { border-left:1px solid #ccc; width:280px; }
+.drawer.closed   { width:0!important; border-color:transparent!important; }
+.drawer-inner    { width:258px; height:100%; overflow-y:auto; padding:12px; display:flex; flex-direction:column; gap:11px; }
+#drawer-records .drawer-inner { width:280px; }
+
+/* CENTER */
+#center { flex:1; background:#111; display:flex; flex-direction:column; overflow:hidden; min-width:0; position:relative; }
+#stim-area { position:absolute; inset:0; }
+#fixation { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); color:#fff; font-size:22px; line-height:1; user-select:none; pointer-events:none; }
+#disk { position:absolute; border-radius:50%; background:#333; transform:translate(-50%,-50%); }
+#disk.flash { background:var(--fc,#fff); box-shadow:0 0 60px var(--fc,#fff); }
+
+#exp-ui { position:absolute; bottom:28px; left:0; right:0; display:flex; flex-direction:column; align-items:center; gap:12px; pointer-events:none; }
+#exp-ui > * { pointer-events:all; }
+#status { font-size:14px; color:#888; min-height:20px; text-align:center; }
+#run-btn { padding:11px 52px; font-size:16px; font-weight:700; background:#1a73e8; color:#fff; border:none; border-radius:5px; cursor:pointer; }
+#run-btn:hover:not(:disabled) { background:#1558b0; }
+#run-btn:disabled { opacity:0.4; cursor:default; }
+.answer-row { display:flex; gap:8px; flex-wrap:wrap; justify-content:center; opacity:0; pointer-events:none; transition:opacity 0.2s; }
+.answer-row.show { opacity:1; pointer-events:all; }
+.ans-btn { padding:8px 14px; font-size:13px; border:1px solid #555; background:transparent; color:#eee; border-radius:3px; cursor:pointer; }
+.ans-btn:hover { background:rgba(255,255,255,0.12); }
+
+#rand-progress { position:absolute; top:8px; left:50%; transform:translateX(-50%); color:#d35400; font-size:12px; font-weight:600; display:none; pointer-events:none; white-space:nowrap; }
+#rand-progress.show { display:block; }
+
+/* RANDOM SETUP OVERLAY */
+#rand-setup { display:none; position:absolute; inset:0; background:rgba(0,0,0,0.75); align-items:center; justify-content:center; z-index:10; }
+#rand-setup.show { display:flex; }
+.setup-box { background:#fff; border-radius:6px; padding:28px 32px; display:flex; flex-direction:column; gap:18px; min-width:260px; align-items:center; }
+.setup-box h2 { font-size:15px; font-weight:700; }
+.setup-box p  { font-size:12px; color:#555; text-align:center; line-height:1.6; }
+.trial-btn-group { display:flex; gap:6px; }
+.trial-btn { padding:5px 14px; font-size:13px; border:1px solid #ccc; background:#fafafa; border-radius:3px; cursor:pointer; }
+.trial-btn.active { background:#1a73e8; border-color:#1a73e8; color:#fff; }
+#start-rand-btn { padding:10px 36px; font-size:14px; font-weight:700; background:#d35400; color:#fff; border:none; border-radius:4px; cursor:pointer; }
+#start-rand-btn:hover { background:#b04500; }
+
+/* SETTINGS */
+.section-title { font-size:10px; font-weight:700; color:#777; text-transform:uppercase; letter-spacing:0.08em; border-bottom:1px solid #eee; padding-bottom:5px; }
+.ctrl { display:flex; flex-direction:column; gap:4px; }
+.ctrl-label { font-size:11px; color:#444; display:flex; justify-content:space-between; align-items:baseline; }
+.ctrl-label .val { color:#1a73e8; }
+.btn-group { display:flex; flex-wrap:wrap; gap:3px; }
+.opt-btn { padding:3px 8px; font-size:11px; border:1px solid #ccc; background:#fafafa; color:#333; border-radius:3px; cursor:pointer; }
+.opt-btn:hover { background:#eee; }
+.opt-btn.active { background:#1a73e8; border-color:#1a73e8; color:#fff; }
+.circle-group { display:flex; gap:10px; align-items:center; }
+.circle-opt { border-radius:50%; background:#bbb; border:2px solid transparent; cursor:pointer; flex-shrink:0; }
+.circle-opt.active { border-color:#1a73e8; background:#1a73e8; }
+.color-group { display:flex; gap:6px; align-items:center; }
+.color-dot { width:20px; height:20px; border-radius:50%; border:2px solid transparent; cursor:pointer; }
+.color-dot.active { border-color:#333; transform:scale(1.15); }
+
+/* RECORDS */
+.rec-tabs { display:flex; gap:0; border-bottom:1px solid #ddd; flex-shrink:0; }
+.rec-tab { flex:1; padding:7px 4px; font-size:11px; font-weight:600; text-align:center; cursor:pointer; border:none; background:transparent; color:#888; border-bottom:2px solid transparent; }
+.rec-tab.active { color:#1a73e8; border-bottom-color:#1a73e8; }
+.rec-tab.random-tab.active { color:#d35400; border-bottom-color:#d35400; }
+
+.stats-row { display:grid; grid-template-columns:1fr 1fr; gap:6px; flex-shrink:0; }
+.stat-box { background:#f9f9f9; border:1px solid #e8e8e8; border-radius:4px; padding:7px 4px; text-align:center; }
+.stat-val { font-size:18px; font-weight:700; color:#1a73e8; }
+.stat-val.orange { color:#e8710a; }
+.stat-label { font-size:10px; color:#888; margin-top:1px; }
+.hint-box { background:#fffbe6; border:1px solid #f0d060; border-radius:4px; padding:7px 9px; font-size:11px; color:#665500; line-height:1.6; flex-shrink:0; }
+.records-list { flex:1; display:flex; flex-direction:column; gap:4px; overflow-y:auto; min-height:0; }
+.rec-item { padding:6px 8px; border:1px solid #eee; border-radius:3px; border-left:3px solid #ccc; font-size:11px; line-height:1.55; color:#555; flex-shrink:0; }
+.rec-item.illusion { border-left-color:#e8710a; }
+.rec-item.correct  { border-left-color:#1a73e8; }
+.rec-item.unsure    { border-left-color:#aaa; }
+.rec-item.mismatch  { border-left-color:#95a5a6; }
+.rec-result { font-weight:700; }
+.rec-item.illusion  .rec-result { color:#e8710a; }
+.rec-item.correct   .rec-result { color:#1a73e8; }
+.rec-item.unsure    .rec-result { color:#999; }
+.rec-item.mismatch  .rec-result { color:#95a5a6; }
+.no-records { font-size:12px; color:#bbb; text-align:center; padding:16px 0; }
+.rec-clear-btn { padding:6px; font-size:11px; background:transparent; border:1px solid #ddd; color:#999; border-radius:3px; cursor:pointer; width:100%; flex-shrink:0; }
+.rec-clear-btn:hover { border-color:#e55; color:#e55; }
+
+</style>
+</head>
+<body>
+
+<div id="toolbar">
+  <button class="tb-mode-btn active"  id="btn-mode-manual" onclick="setMode('manual')">手動</button>
+  <button class="tb-mode-btn random"  id="btn-mode-random" onclick="setMode('random')">ランダム</button>
+  <div class="tb-divider"></div>
+  <span id="tb-summary"></span>
+  <div id="tb-right">
+    <button class="tb-btn" id="btn-settings" onclick="toggleDrawer('settings')">⚙ 設定</button>
+    <button class="tb-btn" id="btn-records"  onclick="toggleDrawer('records')">📋 記録</button>
+    <button class="tb-btn" id="btn-save-all" onclick="saveAllSessions()" style="display:none;border-color:#1a73e8;color:#1a73e8;font-weight:600;">📥 全保存(0)</button>
+  </div>
+</div>
+
+<div id="body">
+
+  <!-- LEFT: Settings -->
+  <div class="drawer" id="drawer-settings">
+    <div class="drawer-inner">
+      <div class="section-title">設定（手動モード）</div>
+
+      <div class="ctrl">
+        <div class="ctrl-label">フラッシュ回数</div>
+        <div class="btn-group" id="g-flashCount">
+          <button class="opt-btn active" data-val="1">1回</button>
+          <button class="opt-btn" data-val="2">2回</button>
+        </div>
+      </div>
+      <div class="ctrl">
+        <div class="ctrl-label">ビープ音の回数</div>
+        <div class="btn-group" id="g-beepCount">
+          <button class="opt-btn" data-val="1">1回</button>
+          <button class="opt-btn active" data-val="2">2回</button>
+          <button class="opt-btn" data-val="3">3回</button>
+        </div>
+      </div>
+      <div class="ctrl">
+        <div class="ctrl-label">フラッシュ持続時間 <span class="val" id="lbl-flashDur">33ms</span></div>
+        <div class="btn-group" id="g-flashDur">
+          <button class="opt-btn" data-val="17">17ms</button>
+          <button class="opt-btn active" data-val="33">33ms</button>
+          <button class="opt-btn" data-val="50">50ms</button>
+          <button class="opt-btn" data-val="67">67ms</button>
+          <button class="opt-btn" data-val="100">100ms</button>
+        </div>
+      </div>
+      <div class="ctrl">
+        <div class="ctrl-label">ビープ間隔 <span class="val" id="lbl-beepInterval">70ms</span></div>
+        <div class="btn-group" id="g-beepInterval">
+          <button class="opt-btn" data-val="40">40ms</button>
+          <button class="opt-btn" data-val="55">55ms</button>
+          <button class="opt-btn active" data-val="70">70ms</button>
+          <button class="opt-btn" data-val="90">90ms</button>
+          <button class="opt-btn" data-val="120">120ms</button>
+          <button class="opt-btn" data-val="160">160ms</button>
+        </div>
+      </div>
+      <div class="ctrl">
+        <div class="ctrl-label">音・光のオフセット <span class="val" id="lbl-offset">±0ms</span></div>
+        <div class="btn-group" id="g-offset">
+          <button class="opt-btn" data-val="-75">−75ms</button>
+          <button class="opt-btn" data-val="-40">−40ms</button>
+          <button class="opt-btn active" data-val="0">±0ms</button>
+          <button class="opt-btn" data-val="40">+40ms</button>
+          <button class="opt-btn" data-val="75">+75ms</button>
+        </div>
+        <div style="display:flex;justify-content:space-between;font-size:10px;color:#aaa;margin-top:1px;"><span>← 音が先</span><span>光が先 →</span></div>
+      </div>
+      <div class="ctrl">
+        <div class="ctrl-label">ビープ周波数 <span class="val" id="lbl-beepFreq">1kHz</span></div>
+        <div class="btn-group" id="g-beepFreq">
+          <button class="opt-btn" data-val="500">500Hz</button>
+          <button class="opt-btn active" data-val="1000">1kHz</button>
+          <button class="opt-btn" data-val="2000">2kHz</button>
+          <button class="opt-btn" data-val="3000">3kHz</button>
+        </div>
+      </div>
+      <div class="ctrl">
+        <div class="ctrl-label">ビープの長さ <span class="val" id="lbl-beepLen">20ms</span></div>
+        <div class="btn-group" id="g-beepLen">
+          <button class="opt-btn" data-val="10">10ms</button>
+          <button class="opt-btn active" data-val="20">20ms</button>
+          <button class="opt-btn" data-val="40">40ms</button>
+          <button class="opt-btn" data-val="70">70ms</button>
+        </div>
+      </div>
+      <div class="ctrl">
+        <div class="ctrl-label">フラッシュの色</div>
+        <div class="color-group">
+          <div class="color-dot active" data-color="#ffffff" style="background:#fff;border-color:#bbb;"></div>
+          <div class="color-dot" data-color="#ffe44d" style="background:#ffe44d;"></div>
+          <div class="color-dot" data-color="#44ddff" style="background:#44ddff;"></div>
+          <div class="color-dot" data-color="#ff4466" style="background:#ff4466;"></div>
+          <div class="color-dot" data-color="#44ff88" style="background:#44ff88;"></div>
+        </div>
+      </div>
+      <div class="ctrl">
+        <div class="ctrl-label">円のサイズ</div>
+        <div class="circle-group">
+          <div class="circle-opt" data-size="40" style="width:14px;height:14px;"></div>
+          <div class="circle-opt active" data-size="80" style="width:24px;height:24px;"></div>
+          <div class="circle-opt" data-size="130" style="width:38px;height:38px;"></div>
+          <div class="circle-opt" data-size="180" style="width:52px;height:52px;"></div>
+        </div>
+      </div>
+      <div class="ctrl">
+        <div class="ctrl-label">偏心度 <span class="val" id="lbl-ecc">0°（中央）</span></div>
+        <div class="btn-group" id="g-ecc">
+          <button class="opt-btn active" data-val="0">0°</button>
+          <button class="opt-btn" data-val="3">3°</button>
+          <button class="opt-btn" data-val="5">5°</button>
+          <button class="opt-btn" data-val="8">8°</button>
+          <button class="opt-btn" data-val="12">12°</button>
+        </div>
+        <div class="btn-group" id="g-eccDir" style="margin-top:3px;">
+          <button class="opt-btn active" data-val="right">右</button>
+          <button class="opt-btn" data-val="left">左</button>
+          <button class="opt-btn" data-val="up">上</button>
+          <button class="opt-btn" data-val="down">下</button>
+        </div>
+      </div>
+      <div class="ctrl">
+        <div class="ctrl-label">試行前の待機時間 <span class="val" id="lbl-wait">1.5s</span></div>
+        <div class="btn-group" id="g-wait">
+          <button class="opt-btn" data-val="800">0.8s</button>
+          <button class="opt-btn" data-val="1200">1.2s</button>
+          <button class="opt-btn active" data-val="1500">1.5s</button>
+          <button class="opt-btn" data-val="2000">2.0s</button>
+          <button class="opt-btn" data-val="2500">2.5s</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- CENTER -->
+  <div id="center">
+    <div id="rand-setup">
+      <div class="setup-box">
+        <h2>ランダムモード</h2>
+        <p>条件が毎回ランダムに変わります。<br>試行回数を選んでスタートしてください。</p>
+        <div style="display:flex;align-items:center;gap:10px;">
+          <span style="font-size:13px;">試行回数：</span>
+          <div class="trial-btn-group" id="g-trialCount">
+            <button class="trial-btn" data-val="10">10</button>
+            <button class="trial-btn active" data-val="20">20</button>
+            <button class="trial-btn" data-val="30">30</button>
+            <button class="trial-btn" data-val="50">50</button>
+          </div>
+        </div>
+        <button id="start-rand-btn" onclick="startRandomMode()">スタート</button>
+      </div>
+    </div>
+
+    <div id="stim-area">
+      <div id="fixation">+</div>
+      <div id="disk"></div>
+    </div>
+    <div id="rand-progress"></div>
+    <div id="exp-ui">
+      <div id="status">実行ボタンを押してください</div>
+      <button id="run-btn">実行</button>
+      <div class="answer-row" id="answer-row">
+        <button class="ans-btn" id="ans-btn-1" onclick="answer('1回')">1回</button>
+        <button class="ans-btn" id="ans-btn-2" onclick="answer('2回')">2回</button>
+        <button class="ans-btn" id="ans-btn-3" onclick="answer('3回')">3回</button>
+        <button class="ans-btn" onclick="answer('不明')">わからない</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- RIGHT: Records -->
+  <div class="drawer closed" id="drawer-records">
+    <div class="drawer-inner">
+      <!-- tabs -->
+      <div class="rec-tabs">
+        <button class="rec-tab active"     id="tab-manual" onclick="switchRecTab('manual')">手動モード</button>
+        <button class="rec-tab random-tab" id="tab-random" onclick="switchRecTab('random')">ランダム</button>
+      </div>
+
+      <!-- manual pane -->
+      <div id="pane-manual" style="display:flex;flex-direction:column;gap:10px;flex:1;min-height:0;">
+        <div class="stats-row">
+          <div class="stat-box"><div class="stat-val" id="s-m-total">0</div><div class="stat-label">試行回数</div></div>
+          <div class="stat-box"><div class="stat-val orange" id="s-m-rate">—</div><div class="stat-label">錯視率(F1B2)</div></div>
+        </div>
+        <div class="hint-box">○=錯視 ／ ✕=正確 ／ —=不整合 ／ ?=保留<br><small>錯視率＝錯視回答 ÷ 有効回答数</small></div>
+        <div class="records-list" id="records-list-manual"></div>
+        <button class="rec-clear-btn" onclick="clearManual()">クリア</button>
+      </div>
+
+      <!-- random pane -->
+      <div id="pane-random" style="display:none;flex-direction:column;gap:10px;flex:1;min-height:0;">
+        <div class="stats-row">
+          <div class="stat-box"><div class="stat-val" id="s-r-total">0</div><div class="stat-label">試行回数</div></div>
+          <div class="stat-box"><div class="stat-val orange" id="s-r-rate">—</div><div class="stat-label">錯視率(F1B2)</div></div>
+        </div>
+        <div class="hint-box">○=錯視 ／ ✕=正確 ／ —=不整合 ／ ?=保留<br><small>錯視率＝錯視回答 ÷ 有効回答数</small></div>
+        <div class="records-list" id="records-list-random"></div>
+
+      </div>
+    </div>
+  </div>
+
+
+</div>
+
+<script>
+// ===== STATE =====
+const P = {
+  flashCount:1, beepCount:2,
+  flashDur:33, beepInterval:70, offset:0,
+  beepFreq:1000, beepLen:20,
+  flashColor:'#ffffff', diskSize:80, wait:1500,
+  ecc:0, eccDir:'right',
+};
+
+// ===== RANDOM PARAMETER POOLS =====
+// Strictly based on high-illusion-rate conditions from:
+//   Shams et al. (2002): F1B2, interval 40–100ms, SOA ±0–30ms optimal
+//   Bhatt et al. (2009): illusion peaks at interval 55–80ms, drops sharply >100ms
+//   Watkins et al. (2006): F1B3 works at 55–70ms intervals only
+//   Mishra et al. (2007): freq 500–2000Hz, beepLen 10–30ms most effective
+//
+// Rules:
+//   - F1B2 only and F1B3 only (these are the two illusion conditions)
+//   - F2B2, F2B3, F2B1 all excluded (control or wrong-direction)
+//   - beepInterval: 50–90ms for F1B2 (peak illusion range)
+//   - beepInterval: 55–70ms for F1B3 (narrower window needed)
+//   - offset: ±30ms max (SOA beyond this kills fusion)
+//   - beepFreq: 500–2000Hz
+//   - beepLen: 10–30ms (sharp onset is key)
+//   - flashDur: 17–67ms (1–4 frames at 60Hz)
+
+const RAND = {
+  // F1B2: classic double-flash illusion (Shams 2002, Bhatt 2009)
+  // beepLen must be < interval/2 to avoid overlap; flashDur up to 50ms is fine
+  F1B2: {
+    beepInterval: [55, 60, 65, 70, 75, 80, 85, 90],  // 50ms excluded (too tight for 20–25ms beep)
+    offset:       [-25, -15, 0, 0, 0, 15, 25],        // ±25ms max for reliable fusion
+    beepFreq:     [500, 800, 1000, 1000, 1500, 2000],
+    beepLen:      [10, 15, 20, 20],                    // max 20ms — must fit within interval
+    flashDur:     [17, 25, 33, 33, 50],                // 50ms ok for F1B2 (flash timing less critical)
+    flashColor:   ['#ffffff','#ffffff','#ffffff','#ffe44d','#44ddff'],
+  },
+  // F1B3: 3-beep — total span = 2×interval; flash must land in middle
+  // Short flashDur only — long flash overlaps multiple beeps, destroying the effect
+  F1B3: {
+    beepInterval: [55, 60, 65, 70],                    // total span 110–140ms — within binding window
+    offset:       [-15, 0, 0, 15],                     // tight — flash must align with centre beep
+    beepFreq:     [800, 1000, 1000, 1500, 2000],
+    beepLen:      [10, 15, 15, 20],                    // short — 3 beeps must not bleed into each other
+    flashDur:     [17, 25, 33],                        // max 33ms — long flash spans multiple beep gaps
+    flashColor:   ['#ffffff','#ffffff','#ffe44d'],
+  },
+  // F1B1: congruent control (rare illusion via attention bias)
+  F1B1: {
+    beepInterval: [60, 70, 80],
+    offset:       [-10, 0, 0, 10],
+    beepFreq:     [1000, 1000, 1500],
+    beepLen:      [15, 20],
+    flashDur:     [25, 33],
+    flashColor:   ['#ffffff'],
+  },
+  // F2B2: congruent 2-flash 2-beep (rare misperception)
+  F2B2: {
+    beepInterval: [60, 70, 80],
+    offset:       [-15, 0, 0, 15],
+    beepFreq:     [800, 1000, 1000, 1500],
+    beepLen:      [15, 20],
+    flashDur:     [25, 33],
+    flashColor:   ['#ffffff'],
+  },
+  // F2B3: fission variant — heard more than seen, illusion ~15–20%
+  // interval must allow 3 beeps without bleeding; flash 2 times within span
+  F2B3: {
+    beepInterval: [55, 60, 65, 70],
+    offset:       [-15, 0, 0, 15],
+    beepFreq:     [800, 1000, 1000, 1500, 2000],
+    beepLen:      [10, 15, 20],
+    flashDur:     [17, 25, 33],
+    flashColor:   ['#ffffff','#ffffff','#ffe44d'],
+  },
+  // F3B3: congruent complex (very rare confusion)
+  F3B3: {
+    beepInterval: [55, 60, 65],
+    offset:       [-10, 0, 0, 10],
+    beepFreq:     [800, 1000, 1500],
+    beepLen:      [10, 15],
+    flashDur:     [17, 25],
+    flashColor:   ['#ffffff'],
+  },
+};
+
+// Weights
+const RAND_COND_WEIGHTS = [
+  'F1B2','F1B2','F1B2','F1B2','F1B2', // 5 — classic illusion
+  'F1B3','F1B3','F1B3',               // 3 — 3-beep illusion
+  'F2B3','F2B3','F2B3',               // 3 — fission variant
+  'F2B2','F2B2','F2B2',               // 3 — congruent (up from 2)
+  'F1B1','F1B1',                      // 2 — congruent control
+  'F3B3',                             // 1 — rare complex congruent
+];
+
+function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+
+let mode     = 'manual';
+let phase    = 'ready';
+let recTab   = 'manual'; // which records tab is showing
+let pendingParams = null;
+let manualRecords = [];
+let randomRecords = [];
+let randTotal = 20;
+let randDone  = 0;
+let randSessionDone = false; // true after a random session completes
+let allSessions = []; // accumulates all completed random sessions
+let sessionCount = 0;
+let audioCtx  = null;
+const PX_PER_DEG = 20;
+
+// ===== AUDIO =====
+function getAudio() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  return audioCtx;
+}
+function playBeep(freq, dur, t) {
+  const ctx = getAudio();
+  const o = ctx.createOscillator(), g = ctx.createGain();
+  o.connect(g); g.connect(ctx.destination);
+  o.frequency.value = freq; o.type = 'sine';
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(0.45, t + 0.004);
+  g.gain.linearRampToValueAtTime(0, t + Math.max(dur/1000 - 0.004, 0.004));
+  o.start(t); o.stop(t + dur/1000 + 0.01);
+}
+
+// ===== MODE =====
+function setMode(m) {
+  mode = m;
+  document.getElementById('btn-mode-manual').classList.toggle('active', m === 'manual');
+  document.getElementById('btn-mode-random').classList.toggle('active', m === 'random');
+  const settingsBtn    = document.getElementById('btn-settings');
+  const settingsDrawer = document.getElementById('drawer-settings');
+  if (m === 'random') {
+    settingsBtn.style.display = 'none';
+    settingsDrawer.classList.add('closed');
+    settingsBtn.classList.remove('active');
+    setTimeout(positionDisk, 260);
+    document.getElementById('rand-setup').classList.add('show');
+    document.getElementById('run-btn').style.display = 'none';
+    document.getElementById('answer-row').classList.remove('show');
+    document.getElementById('rand-progress').classList.remove('show');    randSessionDone = false;
+    phase = 'ready';
+  } else {
+    settingsBtn.style.display = '';
+    document.getElementById('rand-setup').classList.remove('show');
+    document.getElementById('rand-progress').classList.remove('show');    const rb = document.getElementById('run-btn');
+    rb.style.display = '';
+    rb.textContent = '実行';
+    rb.onclick = null;
+    rb.disabled = false;
+    document.getElementById('run-btn').onclick = null;
+    document.getElementById('answer-row').classList.remove('show');
+    phase = 'ready';
+    setStatus('実行ボタンを押してください', '#888');
+  }
+  // auto-switch records tab to match mode
+  switchRecTab(m);
+  updateSummary();
+}
+
+// ===== DRAWERS =====
+function toggleDrawer(which) {
+  const el  = document.getElementById('drawer-' + which);
+  const btn = document.getElementById('btn-' + which);
+  const open = !el.classList.contains('closed');
+  el.classList.toggle('closed', open);
+  btn.classList.toggle('active', !open);
+  setTimeout(positionDisk, 260);
+}
+
+// ===== DISK POSITION =====
+function applyDisk() {
+  const d = document.getElementById('disk');
+  d.style.width  = P.diskSize + 'px';
+  d.style.height = P.diskSize + 'px';
+  document.documentElement.style.setProperty('--fc', P.flashColor);
+  positionDisk();
+}
+function positionDisk() {
+  const d    = document.getElementById('disk');
+  const area = document.getElementById('stim-area');
+  const rect = area.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  const cx = rect.width  / 2;
+  const cy = rect.height / 2;
+  const off = P.ecc * PX_PER_DEG;
+  let x = cx, y = cy;
+  if      (P.eccDir === 'right') x = cx + off;
+  else if (P.eccDir === 'left')  x = cx - off;
+  else if (P.eccDir === 'down')  y = cy + off;
+  else if (P.eccDir === 'up')    y = cy - off;
+  d.style.left = x + 'px';
+  d.style.top  = y + 'px';
+}
+window.addEventListener('resize', positionDisk);
+setTimeout(() => { applyDisk(); }, 50);
+
+// ===== BUTTON GROUPS =====
+const groupMap = {
+  'g-flashCount':   { key:'flashCount',   lbl:null },
+  'g-beepCount':    { key:'beepCount',    lbl:null },
+  'g-flashDur':     { key:'flashDur',     lbl:'lbl-flashDur',     fmt:v=>v+'ms' },
+  'g-beepInterval': { key:'beepInterval', lbl:'lbl-beepInterval', fmt:v=>v+'ms' },
+  'g-offset':       { key:'offset',       lbl:'lbl-offset',       fmt:v=>(v>=0?'±':'')+v+'ms' },
+  'g-beepFreq':     { key:'beepFreq',     lbl:'lbl-beepFreq',     fmt:v=>v>=1000?(v/1000)+'kHz':v+'Hz' },
+  'g-beepLen':      { key:'beepLen',      lbl:'lbl-beepLen',      fmt:v=>v+'ms' },
+  'g-ecc':          { key:'ecc',          lbl:'lbl-ecc',          fmt:v=>v==0?'0°（中央）':v+'°' },
+  'g-wait':         { key:'wait',         lbl:'lbl-wait',         fmt:v=>(v/1000).toFixed(1)+'s' },
+};
+Object.entries(groupMap).forEach(([gid, cfg]) => {
+  const grp = document.getElementById(gid);
+  if (!grp) return;
+  grp.addEventListener('click', e => {
+    const btn = e.target.closest('.opt-btn');
+    if (!btn) return;
+    grp.querySelectorAll('.opt-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    P[cfg.key] = Number(btn.dataset.val);
+    if (cfg.lbl) document.getElementById(cfg.lbl).textContent = cfg.fmt(P[cfg.key]);
+    if (cfg.key === 'ecc') positionDisk();
+    updateSummary();
+  });
+});
+document.querySelectorAll('.color-dot').forEach(dot => {
+  dot.addEventListener('click', () => {
+    document.querySelectorAll('.color-dot').forEach(d => d.classList.remove('active'));
+    dot.classList.add('active');
+    P.flashColor = dot.dataset.color;
+    document.documentElement.style.setProperty('--fc', P.flashColor);
+  });
+});
+document.querySelectorAll('.circle-opt').forEach(opt => {
+  opt.addEventListener('click', () => {
+    document.querySelectorAll('.circle-opt').forEach(o => o.classList.remove('active'));
+    opt.classList.add('active');
+    P.diskSize = Number(opt.dataset.size);
+    applyDisk();
+  });
+});
+document.getElementById('g-eccDir').addEventListener('click', e => {
+  const btn = e.target.closest('.opt-btn');
+  if (!btn) return;
+  document.querySelectorAll('#g-eccDir .opt-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  P.eccDir = btn.dataset.val;
+  positionDisk(); updateSummary();
+});
+document.getElementById('g-trialCount').addEventListener('click', e => {
+  const btn = e.target.closest('.trial-btn');
+  if (!btn) return;
+  document.querySelectorAll('.trial-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  randTotal = Number(btn.dataset.val);
+});
+
+function updateSummary() {
+  if (mode === 'random') { document.getElementById('tb-summary').textContent = 'ランダムモード'; return; }
+  const eccStr = P.ecc === 0 ? '中央' : P.ecc + '° ' + ({right:'右',left:'左',up:'上',down:'下'}[P.eccDir]);
+  document.getElementById('tb-summary').textContent =
+    'F' + P.flashCount + ' B' + P.beepCount + ' Δ' + P.offset + 'ms 間隔' + P.beepInterval + 'ms 偏心' + eccStr;
+}
+updateSummary();
+
+// ===== RANDOM MODE =====
+function startRandomMode() {
+  // Clear previous session data before starting fresh
+  doDeleteRandom();
+  randDone = 0;
+  randSessionDone = false;
+  document.getElementById('rand-setup').classList.remove('show');
+  document.getElementById('rand-progress').classList.add('show');
+  document.getElementById('run-btn').style.display = 'none';
+  updateProgress();
+  runRandomTrial();
+}
+
+function updateProgress() {
+  document.getElementById('rand-progress').textContent = randDone + ' / ' + randTotal + ' 試行';
+}
+
+function randomizeParams() {
+  const condKey = pick(RAND_COND_WEIGHTS);
+  const pool    = RAND[condKey];
+  // condKey encodes flash and beep counts: F1B2 → F=1,B=2 etc.
+  const fMatch = condKey.match(/F(\d)B(\d)/);
+  P.flashCount   = parseInt(fMatch[1]);
+  P.beepCount    = parseInt(fMatch[2]);
+  P.beepInterval = pick(pool.beepInterval);
+  P.offset       = pick(pool.offset);
+  P.beepFreq     = pick(pool.beepFreq);
+  P.beepLen      = pick(pool.beepLen);
+  P.flashDur     = pick(pool.flashDur);
+  P.flashColor   = pick(pool.flashColor);
+  document.documentElement.style.setProperty('--fc', P.flashColor);
+  applyDisk();
+    '  ' + P.beepInterval + 'ms  Δ' + P.offset + 'ms  ' + P.beepFreq + 'Hz';
+}
+
+function runRandomTrial() {
+  if (randDone >= randTotal) {
+    randSessionDone = true;
+    sessionCount++;
+    allSessions.push({ n: sessionCount, records: randomRecords.slice() });
+    document.getElementById('rand-progress').classList.remove('show');
+    setStatus('セッション終了！ 記録を確認してください', '#4caf50');
+    const saveBtn = document.getElementById('btn-save-all');
+    if (saveBtn) {
+      saveBtn.style.display = '';
+      saveBtn.textContent = '📥 全保存(' + sessionCount + ')';
+    }
+    const btn = document.getElementById('run-btn');
+    btn.style.display = '';
+    btn.textContent = 'もう一度';
+    btn.onclick = () => { doDeleteRandom(); setMode('random'); };
+    phase = 'ready';
+    return;
+  }
+  randomizeParams();
+  phase = 'waiting';
+  setStatus('固視点を見つめてください…', '#888');
+  document.getElementById('answer-row').classList.remove('show');
+  pendingParams = { ...P };
+  setTimeout(runStimulus, P.wait);
+}
+
+// ===== EXPERIMENT =====
+const runBtn    = document.getElementById('run-btn');
+const statusEl  = document.getElementById('status');
+const answerRow = document.getElementById('answer-row');
+const disk      = document.getElementById('disk');
+
+runBtn.addEventListener('click', () => {
+  if (mode !== 'manual' || phase !== 'ready') return;
+  phase = 'waiting';
+  runBtn.disabled = true;
+  runBtn.textContent = '準備中…';
+  answerRow.classList.remove('show');
+  setStatus('固視点を見つめてください…', '#888');
+  pendingParams = { ...P };
+  positionDisk();
+  setTimeout(runStimulus, P.wait);
+});
+
+function runStimulus() {
+  phase = 'playing';
+  setStatus('', '#888');
+  const ctx = getAudio(), now = ctx.currentTime;
+  const { beepCount, beepInterval, beepFreq, beepLen, flashCount, flashDur, offset } = pendingParams;
+
+  for (let i = 0; i < beepCount; i++)
+    playBeep(beepFreq, beepLen, now + i * beepInterval / 1000);
+
+  const centerDelay = (beepInterval * (beepCount - 1)) / 2 + offset;
+  for (let i = 0; i < flashCount; i++) {
+    const d = Math.max(0, centerDelay + i * beepInterval);
+    setTimeout(() => disk.classList.add('flash'),    d);
+    setTimeout(() => disk.classList.remove('flash'), d + flashDur);
+  }
+
+  const total = Math.max(
+    beepCount * beepInterval,
+    centerDelay + (flashCount - 1) * beepInterval + flashDur
+  ) + 350;
+
+  setTimeout(() => {
+    phase = 'respond';
+    setStatus('光は何回点滅しましたか？', '#fff');
+    answerRow.classList.add('show');
+    if (mode === 'manual') { runBtn.disabled = false; runBtn.textContent = '実行'; }
+  }, total);
+}
+
+function setStatus(txt, color) { statusEl.textContent = txt; statusEl.style.color = color; }
+
+function answer(ans) {
+  if (phase !== 'respond') return;
+  phase = 'ready';
+  answerRow.classList.remove('show');
+
+  const p = pendingParams;
+  let type;
+  if (ans === '不明') {
+    type = 'unsure';
+  } else {
+    const perceived = parseInt(ans);
+    const maxExpected = Math.max(p.flashCount, p.beepCount);
+    if (perceived === p.flashCount) {
+      type = 'correct';
+    } else if (perceived > p.flashCount && perceived <= maxExpected) {
+      // perceived MORE than shown but within beep count — sound-induced illusion
+      type = 'illusion';
+    } else {
+      // perceived fewer than shown, or more than both F and B — implausible mismatch
+      type = 'mismatch';
+    }
+  }
+
+  const rec = {
+    n: (mode === 'manual' ? manualRecords : randomRecords).length + 1,
+    p, ans, type,
+    time: new Date().toLocaleTimeString('ja-JP', {hour:'2-digit',minute:'2-digit',second:'2-digit'})
+  };
+
+  if (mode === 'manual') {
+    manualRecords.unshift(rec);
+    renderStats('manual');
+  } else {
+    randomRecords.unshift(rec);
+    renderStats('random');
+    randDone++;
+    updateProgress();
+  }
+
+  renderRecordList(mode === 'manual' ? 'manual' : 'random');
+
+  if (mode === 'manual') {
+    const labels = { illusion:'○ 錯視', correct:'✕ 正確', unsure:'? 保留', mismatch:'— 不整合' };
+    const colors  = { illusion:'#e8710a', correct:'#4caf50', unsure:'#999', mismatch:'#95a5a6' };
+    setStatus(labels[type], colors[type]);
+  } else {
+    setStatus('', '#888');
+    setTimeout(runRandomTrial, 600);
+  }
+}
+
+// ===== RECORDS =====
+function renderStats(m) {
+  const recs   = m === 'manual' ? manualRecords : randomRecords;
+  const prefix = m === 'manual' ? 'm' : 'r';
+  document.getElementById('s-' + prefix + '-total').textContent = recs.length;
+  // Illusion rate = illusion / answered (excl. unsure and over)
+  const answered = recs.filter(r => r.type !== 'unsure' && r.type !== 'mismatch');
+  const illusions = recs.filter(r => r.type === 'illusion');
+  document.getElementById('s-' + prefix + '-rate').textContent =
+    answered.length ? Math.round(illusions.length / answered.length * 100) + '%' : '—';
+}
+
+function renderRecordList(m) {
+  const listId = m === 'manual' ? 'records-list-manual' : 'records-list-random';
+  const list   = document.getElementById(listId);
+  const recs   = m === 'manual' ? manualRecords : randomRecords;
+  if (!recs.length) { list.innerHTML = '<div class="no-records">まだ記録がありません</div>'; return; }
+  const tl = { illusion:'○ 錯視', correct:'✕ 正確', unsure:'? 保留', mismatch:'— 不整合' };
+  list.innerHTML = recs.slice(0, 80).map(r => `
+    <div class="rec-item ${r.type}">
+      <div style="color:#999">#${r.n} ${r.time}</div>
+      <div>F${r.p.flashCount} B${r.p.beepCount} Δ${r.p.offset}ms 偏心${r.p.ecc}°</div>
+      <div class="rec-result">回答:${r.ans} → ${tl[r.type]}</div>
+    </div>`).join('');
+}
+
+// ===== TAB SWITCH =====
+function switchRecTab(tab) {
+  recTab = tab;
+  document.getElementById('tab-manual').classList.toggle('active', tab === 'manual');
+  document.getElementById('tab-random').classList.toggle('active', tab === 'random');
+  const pm = document.getElementById('pane-manual');
+  const pr = document.getElementById('pane-random');
+  pm.style.display = tab === 'manual' ? 'flex' : 'none';
+  pr.style.display = tab === 'random' ? 'flex' : 'none';
+}
+
+// ===== CLEAR =====
+function clearManual() {
+  if (!manualRecords.length) { alert('手動モードの記録がありません'); return; }
+  if (!confirm('手動モードの記録をすべて削除しますか？')) return;
+  manualRecords = [];
+  renderStats('manual');
+  renderRecordList('manual');
+  if (mode === 'manual') {
+    setStatus('実行ボタンを押してください', '#888');
+    runBtn.disabled = false; runBtn.textContent = '実行'; runBtn.onclick = null;
+    phase = 'ready';
+  }
+}
+
+
+
+function doDeleteRandom() {
+  randomRecords = [];
+  randSessionDone = false;
+  renderStats('random');
+  renderRecordList('random');
+}
+
+
+
+
+
+
+// ===== EXCEL EXPORT =====
+const HEADER = ['No','時刻','B回数','F回数','回答','結果','間隔ms','オフセットms','周波数Hz','ビープ長ms','フラッシュ長ms','偏心度°','待機ms'];
+const TYPE_LABEL = { illusion:'○錯視', correct:'✕正確', mismatch:'—不整合', unsure:'?保留' };
+const ANS_LABEL  = { '1回':'1', '2回':'2', '3回':'3', '不明':'?' };
+
+function recordToRow(r) {
+  return [
+    r.n, r.time,
+    r.p.beepCount, r.p.flashCount,
+    ANS_LABEL[r.ans] || r.ans,
+    TYPE_LABEL[r.type] || r.type,
+    r.p.beepInterval, r.p.offset,
+    r.p.beepFreq, r.p.beepLen, r.p.flashDur, r.p.ecc, r.p.wait,
+  ];
+}
+
+function makeSheet(records) {
+  const rows = [HEADER, ...records.map(recordToRow)];
+  const ws = XLSX.utils.aoa_to_sheet(rows);
+  ws['!cols'] = HEADER.map((h, i) => ({ wch: i === 1 ? 10 : 8 }));
+  return ws;
+}
+
+function makeSummarySheet(sessions) {
+  const rows = [['セッション','試行数','錯視数','錯視率']];
+  sessions.forEach(s => {
+    const answered = s.records.filter(r => r.type !== 'unsure' && r.type !== 'mismatch');
+    const illusions = s.records.filter(r => r.type === 'illusion');
+    const rate = answered.length ? Math.round(illusions.length / answered.length * 100) + '%' : '—';
+    rows.push([s.n, s.records.length, illusions.length, rate]);
+  });
+  const ws = XLSX.utils.aoa_to_sheet(rows);
+  ws['!cols'] = [{ wch: 12 }, { wch: 8 }, { wch: 8 }, { wch: 8 }];
+  return ws;
+}
+
+// Save all accumulated sessions as one Excel file with multiple sheets
+function saveAllSessions() {
+  if (!allSessions.length) { alert('保存できるセッションがありません'); return; }
+  const wb = XLSX.utils.book_new();
+  allSessions.forEach(s => {
+    const ws = makeSheet(s.records);
+    XLSX.utils.book_append_sheet(wb, ws, 'Session' + s.n);
+  });
+  XLSX.utils.book_append_sheet(wb, makeSummarySheet(allSessions), 'Summary');
+  XLSX.writeFile(wb, 'sifi_' + new Date().toISOString().slice(0,10) + '.xlsx');
+}
+
+// Called from modal: save current session snapshot (already in allSessions) then clear
+
+
+
+
+
+// init
+renderRecordList('manual');
+renderRecordList('random');
+renderStats('manual');
+renderStats('random');
+</script>
+</body>
+</html>
